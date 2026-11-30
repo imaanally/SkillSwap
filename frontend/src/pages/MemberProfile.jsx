@@ -1,37 +1,58 @@
+
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import AppShell from "../components/AppShell";
+import SkillCard from "../components/SkillCard";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
 import "../styles/marketplace.css";
 
-function MemberProfile() {
-  const { id } = useParams();
+function Marketplace() {
+  const { user } = useAuth();
 
-  const [member, setMember] = useState(null);
+  const [people, setPeople] = useState([]);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All categories");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchMember() {
+    async function fetchMembers() {
       try {
         setLoading(true);
         setError("");
 
         const users = await apiRequest("/api/users");
-        const foundMember = users.find((user) => user.id === Number(id));
 
-        if (!foundMember) {
-          throw new Error("Member not found.");
-        }
+        const realMembers = users
+          .filter((member) => Number(member.id) !== Number(user?.id))
+          .map((member) => {
+            const teachingSkills =
+              member.user_skills
+                ?.filter((item) => item.type === "teach")
+                .map((item) => item.skill?.name)
+                .filter(Boolean) || [];
+
+            const learningSkills =
+              member.user_skills
+                ?.filter((item) => item.type === "learn")
+                .map((item) => item.skill?.name)
+                .filter(Boolean) || [];
+
+            return {
+              id: member.id,
+              name: member.name,
+              teachSkill: teachingSkills.join(", "),
+              learnSkill: learningSkills.join(", "),
+            };
+          });
 
         if (!cancelled) {
-          setMember(foundMember);
+          setPeople(realMembers);
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err.message);
+          setError(err.message || "Could not load members.");
         }
       } finally {
         if (!cancelled) {
@@ -40,108 +61,101 @@ function MemberProfile() {
       }
     }
 
-    fetchMember();
+    fetchMembers();
 
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [user?.id]);
 
-  if (loading) {
-    return (
-      <AppShell>
-        <div className="marketplace-page">
-          <p>Loading member profile...</p>
-        </div>
-      </AppShell>
-    );
-  }
+  const filteredPeople = people.filter((person) => {
+    const matchesSearch =
+      person.name.toLowerCase().includes(search.toLowerCase()) ||
+      person.teachSkill.toLowerCase().includes(search.toLowerCase()) ||
+      person.learnSkill.toLowerCase().includes(search.toLowerCase());
 
-  if (error || !member) {
-    return (
-      <AppShell>
-        <div className="marketplace-page">
-          <h1>Member not found</h1>
-          <p>{error || "This member could not be found."}</p>
-          <Link to="/marketplace">← Back to marketplace</Link>
-        </div>
-      </AppShell>
-    );
-  }
+    const matchesCategory =
+      category === "All categories" ||
+      person.teachSkill.split(", ").includes(category);
 
-  const teachingSkills =
-    member.user_skills?.filter((item) => item.type === "teach") || [];
-
-  const learningSkills =
-    member.user_skills?.filter((item) => item.type === "learn") || [];
+    return matchesSearch && matchesCategory;
+  });
 
   return (
-    <AppShell>
-      <div className="marketplace-page">
-        <Link to="/marketplace" className="auth-link">
-          ← Back to marketplace
-        </Link>
+    <div className="marketplace-page">
+      <p className="welcome-text">
+        Good things happen when we learn together ✨
+      </p>
 
-        <section className="profile-head">
-          <div className="profile-id">
-            <div className="profile-avatar">
-              {member.name.charAt(0).toUpperCase()}
-            </div>
+      <h1>Find your next skill swap</h1>
 
-            <div>
-              <h1 className="profile-name">{member.name}</h1>
-              <p className="profile-tag">SkillSwap member</p>
-            </div>
-          </div>
-        </section>
+      <p>Search for a skill, meet a person, start learning.</p>
 
-        <div className="profile-grid">
-          <section className="ui-card">
-            <h2 className="ui-card-title">About me</h2>
-            <p className="info-text">
-              {member.bio || "This member hasn't added a bio yet."}
-            </p>
-          </section>
+      <div className="marketplace-search">
+        <input
+          type="text"
+          placeholder="Search skills or people..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
-          <div className="profile-column">
-            <section className="ui-card">
-              <h2 className="ui-card-title">Skills I can teach</h2>
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option>All categories</option>
+          <option>Graphic Design</option>
+          <option>Python</option>
+          <option>Photography</option>
+          <option>Baking</option>
+          <option>Excel</option>
+          <option>Illustration</option>
+          <option>Canva</option>
+          <option>JavaScript</option>
+          <option>Public Speaking</option>
+          <option>Swahili</option>
+        </select>
 
-              {teachingSkills.length > 0 ? (
-                teachingSkills.map((item) => (
-                  <div className="skill-row skill-row-teach" key={item.id}>
-                    <span>{item.skill.name}</span>
-                    <span className="skill-level skill-level-teach">
-                      Can teach
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="info-text">No teaching skills added yet.</p>
-              )}
-            </section>
-
-            <section className="ui-card">
-              <h2 className="ui-card-title">Skills I want to learn</h2>
-
-              {learningSkills.length > 0 ? (
-                learningSkills.map((item) => (
-                  <div className="skill-row skill-row-learn" key={item.id}>
-                    <span>{item.skill.name}</span>
-                    <span className="skill-level skill-level-learn">
-                      Wants to learn
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="info-text">No learning skills added yet.</p>
-              )}
-            </section>
-          </div>
-        </div>
+        <button type="button">Search</button>
       </div>
-    </AppShell>
+
+      <div className="marketplace-heading">
+        <h2>People to learn with</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            setCategory("All categories");
+          }}
+        >
+          See everyone →
+        </button>
+      </div>
+
+      {loading ? (
+        <p>Finding your community...</p>
+      ) : error ? (
+        <p role="alert">{error}</p>
+      ) : filteredPeople.length > 0 ? (
+        <div className="skill-card-grid">
+          {filteredPeople.map((person) => (
+            <SkillCard
+              key={person.id}
+              id={person.id}
+              name={person.name}
+              teachSkill={person.teachSkill}
+              learnSkill={person.learnSkill}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="marketplace-empty">
+          <h2>No members to show just yet</h2>
+          <p>
+            Invite a friend to join SkillSwap and start exchanging skills
+            together.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
-export default MemberProfile;
+export default Marketplace;
