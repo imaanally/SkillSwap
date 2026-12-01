@@ -12,18 +12,19 @@ function Sessions() {
   const [requests, setRequests] = useState([]);
   const [users, setUsers] = useState([]);
   const [skills, setSkills] = useState([]);
+  const [reviewedSessionIds, setReviewedSessionIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
   const [schedulingId, setSchedulingId] = useState(null);
-
   const [scheduleForms, setScheduleForms] = useState({});
-
   const [showReview, setShowReview] = useState(null);
   const [rating, setRating] = useState(5);
   const [review, setReview] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  const currentUserId = Number(user?.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,11 +42,44 @@ function Sessions() {
             apiRequest("/api/skills"),
           ]);
 
+        const reviewedIds = [];
+
+        // Check which sessions the current user has already reviewed.
+        await Promise.all(
+          sessionData.map(async (session) => {
+            const otherUserId =
+              Number(session.teacher_id) === currentUserId
+                ? session.learner_id
+                : session.teacher_id;
+
+            try {
+              const reviews = await apiRequest(
+                `/api/reviews/${otherUserId}`,
+                {},
+                token
+              );
+
+              const alreadyReviewed = reviews.some(
+                (item) =>
+                  Number(item.session_id) === Number(session.id) &&
+                  Number(item.reviewer_id) === currentUserId
+              );
+
+              if (alreadyReviewed) {
+                reviewedIds.push(Number(session.id));
+              }
+            } catch {
+              // Keep the page usable if review history cannot be loaded.
+            }
+          })
+        );
+
         if (!cancelled) {
           setSessions(sessionData);
           setRequests(requestData);
           setUsers(userData);
           setSkills(skillData);
+          setReviewedSessionIds(reviewedIds);
         }
       } catch (err) {
         if (!cancelled) {
@@ -58,7 +92,7 @@ function Sessions() {
       }
     }
 
-    if (token) {
+    if (token && user?.id) {
       fetchData();
     } else {
       setError("Please log in to view your sessions.");
@@ -68,9 +102,7 @@ function Sessions() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
-
-  const currentUserId = Number(user?.id);
+  }, [token, currentUserId]);
 
   function getOtherMember(request) {
     const otherUserId =
@@ -79,14 +111,14 @@ function Sessions() {
         : request.sender_id;
 
     return users.find(
-      (item) => Number(item.id) === Number(otherUserId),
+      (item) => Number(item.id) === Number(otherUserId)
     );
   }
 
   function getSkillName(skillId) {
     return (
       skills.find(
-        (item) => Number(item.id) === Number(skillId),
+        (item) => Number(item.id) === Number(skillId)
       )?.name || "Unknown skill"
     );
   }
@@ -98,19 +130,19 @@ function Sessions() {
         : session.teacher_id;
 
     const otherUser = users.find(
-      (item) => Number(item.id) === Number(otherUserId),
+      (item) => Number(item.id) === Number(otherUserId)
     );
 
     const exchangeRequest = requests.find(
       (item) =>
-        Number(item.id) === Number(session.exchange_request_id),
+        Number(item.id) === Number(session.exchange_request_id)
     );
 
     let skillName = "Skill exchange";
 
     if (exchangeRequest) {
       skillName = `${getSkillName(
-        exchangeRequest.offered_skill_id,
+        exchangeRequest.offered_skill_id
       )} ↔ ${getSkillName(exchangeRequest.requested_skill_id)}`;
     }
 
@@ -187,7 +219,7 @@ function Sessions() {
             notes: form.notes.trim() || null,
           }),
         },
-        token,
+        token
       );
 
       setSessions((previous) => [...previous, newSession]);
@@ -221,14 +253,18 @@ function Sessions() {
           method: "PUT",
           body: JSON.stringify({ status: "completed" }),
         },
-        token,
+        token
       );
 
       setSessions((previous) =>
         previous.map((session) =>
-          session.id === id ? updatedSession : session,
-        ),
+          Number(session.id) === Number(id)
+            ? updatedSession
+            : session
+        )
       );
+
+      setSuccess("Session marked as completed! 🎉");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -251,13 +287,18 @@ function Sessions() {
             comment: review.trim() || null,
           }),
         },
-        token,
+        token
       );
+
+      setReviewedSessionIds((previous) => [
+        ...previous,
+        Number(sessionId),
+      ]);
 
       setReview("");
       setRating(5);
       setShowReview(null);
-      alert("Thank you! Your review has been submitted.");
+      setSuccess("Thank you! Your review has been submitted. ❤️");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -265,30 +306,32 @@ function Sessions() {
     }
   }
 
-  const scheduledRequestIds = new Set(
-    sessions
-      .filter((session) => session.status === "scheduled")
-      .map((session) => Number(session.exchange_request_id)),
+  // An exchange should only be scheduled once.
+  // Completed and cancelled sessions also count as existing sessions.
+  const existingSessionRequestIds = new Set(
+    sessions.map((session) =>
+      Number(session.exchange_request_id)
+    )
   );
 
   const acceptedRequestsToSchedule = requests.filter(
     (request) =>
       request.status === "accepted" &&
-      !scheduledRequestIds.has(Number(request.id)) &&
+      !existingSessionRequestIds.has(Number(request.id)) &&
       (
         Number(request.sender_id) === currentUserId ||
         Number(request.receiver_id) === currentUserId
-      ),
+      )
   );
 
   const upcomingSessions = sessions.filter(
-    (session) => session.status === "scheduled",
+    (session) => session.status === "scheduled"
   );
 
   const pastSessions = sessions.filter(
     (session) =>
       session.status === "completed" ||
-      session.status === "cancelled",
+      session.status === "cancelled"
   );
 
   const displayedSessions =
@@ -355,12 +398,13 @@ function Sessions() {
                       <input
                         type="datetime-local"
                         required
+                        min={new Date().toISOString().slice(0, 16)}
                         value={form.scheduled_at}
                         onChange={(event) =>
                           updateScheduleForm(
                             request.id,
                             "scheduled_at",
-                            event.target.value,
+                            event.target.value
                           )
                         }
                         style={{ padding: "12px", borderRadius: "8px" }}
@@ -375,7 +419,7 @@ function Sessions() {
                           updateScheduleForm(
                             request.id,
                             "duration_minutes",
-                            event.target.value,
+                            event.target.value
                           )
                         }
                         style={{ padding: "12px", borderRadius: "8px" }}
@@ -398,7 +442,7 @@ function Sessions() {
                           updateScheduleForm(
                             request.id,
                             "meeting_link",
-                            event.target.value,
+                            event.target.value
                           )
                         }
                         style={{ padding: "12px", borderRadius: "8px" }}
@@ -414,7 +458,7 @@ function Sessions() {
                           updateScheduleForm(
                             request.id,
                             "notes",
-                            event.target.value,
+                            event.target.value
                           )
                         }
                         rows={3}
@@ -457,6 +501,9 @@ function Sessions() {
           {displayedSessions.length > 0 ? (
             displayedSessions.map((session) => {
               const details = getSessionDetails(session);
+              const hasReviewed = reviewedSessionIds.includes(
+                Number(session.id)
+              );
 
               return (
                 <div className="session-card" key={session.id}>
@@ -512,7 +559,8 @@ function Sessions() {
                     )}
 
                   {activeTab === "Past" &&
-                    session.status === "completed" && (
+                    session.status === "completed" &&
+                    !hasReviewed && (
                       <button
                         className="review-session-button"
                         onClick={() => setShowReview(session.id)}
@@ -521,7 +569,15 @@ function Sessions() {
                       </button>
                     )}
 
-                  {showReview === session.id && (
+                  {activeTab === "Past" &&
+                    session.status === "completed" &&
+                    hasReviewed && (
+                      <p style={{ color: "#23865b", marginTop: "12px" }}>
+                        ✓ Review submitted
+                      </p>
+                    )}
+
+                  {showReview === session.id && !hasReviewed && (
                     <div className="review-form">
                       <h4>Leave your review</h4>
 
