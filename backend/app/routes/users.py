@@ -55,7 +55,9 @@ def update_user(
             detail="You can only edit your own profile",
         )
 
-    for field, value in data.model_dump(exclude_unset=True).items():
+    updates = data.model_dump(exclude_unset=True)
+
+    for field, value in updates.items():
         setattr(current_user, field, value)
 
     db.commit()
