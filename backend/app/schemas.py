@@ -32,6 +32,8 @@ class UserOut(BaseModel):
     name: str
     email: EmailStr
     bio: str | None = None
+    location: str | None = None
+    availability: str | None = None
 
 
 # Skills schemas
@@ -57,12 +59,15 @@ class UserSkillOut(BaseModel):
     type: str
     skill: SkillOut
 
+
 class MarketplaceUserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
     bio: str | None = None
+    location: str | None = None
+    availability: str | None = None
     user_skills: list[UserSkillOut] = []
 
 
@@ -77,6 +82,8 @@ class TokenOut(BaseModel):
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     bio: str | None = None
+    location: str | None = None
+    availability: str | None = None
 
 
 # Exchange request schemas
