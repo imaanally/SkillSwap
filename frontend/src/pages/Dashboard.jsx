@@ -89,7 +89,9 @@ function Dashboard() {
   const currentUserId = Number(user?.id);
 
   const activeRequests = requests.filter(
-    (request) => request.status === "pending"
+    (request) =>
+      request.status === "pending" ||
+      request.status === "accepted"
   );
 
   const upcomingSessions = sessions
@@ -160,7 +162,7 @@ function Dashboard() {
     {
       id: 2,
       count: activeRequests.length,
-      label: "Requests active",
+      label: "Requests in progress",
       tint: "tint-peach",
     },
     {
