@@ -52,6 +52,7 @@
 }
 
 .session-card {
+  position: relative;
   background: #ffffff;
   padding: 24px;
   border: 1px solid #eee9f7;
@@ -126,6 +127,8 @@
 }
 
 .review-form {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -144,20 +147,40 @@
   font-weight: 600;
 }
 
+.review-form input,
 .review-form select,
-.review-form textarea {
+.review-form textarea,
+.session-card form input,
+.session-card form select,
+.session-card form textarea {
+  position: relative;
+  z-index: 3;
   width: 100%;
+  box-sizing: border-box;
   padding: 12px;
   border: 1px solid #ded6ed;
   border-radius: 9px;
   background: #ffffff;
   color: #30264a;
   font: inherit;
+  pointer-events: auto;
+  user-select: text;
 }
 
-.review-form textarea {
+.review-form textarea,
+.session-card form textarea {
   min-height: 100px;
   resize: vertical;
+}
+
+.review-form input:focus,
+.review-form select:focus,
+.review-form textarea:focus,
+.session-card form input:focus,
+.session-card form select:focus,
+.session-card form textarea:focus {
+  outline: 2px solid #a78bdf;
+  border-color: #7952bd;
 }
 
 @media (max-width: 600px) {
