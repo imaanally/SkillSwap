@@ -1,71 +1,138 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import { apiRequest } from "../services/api";
 import "../styles/requests.css";
 
 function Requests() {
+  const { user, token } = useAuth();
+
   const [activeTab, setActiveTab] = useState("Incoming");
+  const [requests, setRequests] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [skills, setSkills] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
 
-  const incomingRequests = [
-    {
-      id: 1,
-      name: "Amina Mohamed",
-      offeredSkill: "Graphic Design",
-      requestedSkill: "Python",
-      message: "I'd love to exchange skills with you!",
-      status: "Pending",
-    },
-    {
-      id: 2,
-      name: "Hassan K.",
-      offeredSkill: "Excel",
-      requestedSkill: "Photography",
-      message: "Let's learn together!",
-      status: "Pending",
-    },
-  ];
+  useEffect(() => {
+    let cancelled = false;
 
-  const sentRequests = [
-    {
-      id: 3,
-      name: "Sara N.",
-      offeredSkill: "Canva",
-      requestedSkill: "Illustration",
-      message: "I would love to learn illustration.",
-      status: "Pending",
-    },
-  ];
+    async function fetchData() {
+      try {
+        setLoading(true);
+        setError("");
 
-  const acceptedRequests = [
-    {
-      id: 4,
-      name: "Fatima A.",
-      offeredSkill: "Baking",
-      requestedSkill: "Marketing",
-      message: "Looking forward to our exchange!",
-      status: "Accepted",
-    },
-  ];
+        const [requestData, userData, skillData] = await Promise.all([
+          apiRequest("/api/requests", {}, token),
+          apiRequest("/api/users"),
+          apiRequest("/api/skills"),
+        ]);
 
-  const [requests, setRequests] = useState(incomingRequests);
+        if (!cancelled) {
+          setRequests(requestData);
+          setUsers(userData);
+          setSkills(skillData);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
 
-  function handleRequest(id, newStatus) {
-    setRequests((previousRequests) =>
-      previousRequests.map((request) =>
-        request.id === id ? { ...request, status: newStatus } : request,
-      ),
+    if (token) {
+      fetchData();
+    } else {
+      setError("Please log in to view your requests.");
+      setLoading(false);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const currentUserId = Number(user?.id);
+
+  function getRequestDetails(request) {
+    const otherUserId =
+      request.sender_id === currentUserId
+        ? request.receiver_id
+        : request.sender_id;
+
+    const otherUser = users.find(
+      (item) => Number(item.id) === Number(otherUserId),
     );
+
+    const offeredSkill = skills.find(
+      (item) => Number(item.id) === Number(request.offered_skill_id),
+    );
+
+    const requestedSkill = skills.find(
+      (item) => Number(item.id) === Number(request.requested_skill_id),
+    );
+
+    return {
+      name: otherUser?.name || "SkillSwap member",
+      offeredSkill: offeredSkill?.name || "Unknown skill",
+      requestedSkill: requestedSkill?.name || "Unknown skill",
+    };
   }
 
-  let displayedRequests = requests;
+  async function handleRequest(id, newStatus) {
+    try {
+      setUpdatingId(id);
+      setError("");
 
-  if (activeTab === "Sent") {
-    displayedRequests = sentRequests;
-  } else if (activeTab === "Accepted") {
-    displayedRequests = acceptedRequests;
+      const updatedRequest = await apiRequest(
+        `/api/requests/${id}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ status: newStatus }),
+        },
+        token,
+      );
+
+      setRequests((previous) =>
+        previous.map((request) =>
+          request.id === id ? updatedRequest : request,
+        ),
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUpdatingId(null);
+    }
   }
+
+  const displayedRequests = requests.filter((request) => {
+    if (activeTab === "Incoming") {
+      return (
+        Number(request.receiver_id) === currentUserId &&
+        request.status === "pending"
+      );
+    }
+
+    if (activeTab === "Sent") {
+      return (
+        Number(request.sender_id) === currentUserId &&
+        request.status === "pending"
+      );
+    }
+
+    return request.status === "accepted";
+  });
 
   return (
     <div className="requests-page">
-      <p className="welcome-text">Grow together, one exchange at a time ✨</p>
+      <p className="welcome-text">
+        Grow together, one exchange at a time ✨
+      </p>
 
       <h1>My Requests</h1>
       <p>Manage your skill exchange requests.</p>
@@ -82,47 +149,77 @@ function Requests() {
         ))}
       </div>
 
-      <div className="requests-list">
-        {displayedRequests.length > 0 ? (
-          displayedRequests.map((request) => (
-            <div className="request-card" key={request.id}>
-              <div className="request-card-header">
-                <div className="user-avatar">{request.name.charAt(0)}</div>
+      {error && <p role="alert">{error}</p>}
 
-                <div>
-                  <h3>{request.name}</h3>
-                  <span>{request.status}</span>
+      {loading ? (
+        <p>Loading your requests...</p>
+      ) : (
+        <div className="requests-list">
+          {displayedRequests.length > 0 ? (
+            displayedRequests.map((request) => {
+              const details = getRequestDetails(request);
+
+              return (
+                <div className="request-card" key={request.id}>
+                  <div className="request-card-header">
+                    <div className="user-avatar">
+                      {details.name.charAt(0).toUpperCase()}
+                    </div>
+
+                    <div>
+                      <h3>{details.name}</h3>
+                      <span>
+                        {request.status.charAt(0).toUpperCase() +
+                          request.status.slice(1)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="request-skills">
+                    <p>
+                      Offering: <strong>{details.offeredSkill}</strong>
+                    </p>
+                    <p>
+                      Looking for: <strong>{details.requestedSkill}</strong>
+                    </p>
+                  </div>
+
+                  <p className="request-message">
+                    {request.message || "Let's learn together!"}
+                  </p>
+
+                  {activeTab === "Incoming" &&
+                    request.status === "pending" && (
+                      <div className="request-actions">
+                        <button
+                          disabled={updatingId === request.id}
+                          onClick={() =>
+                            handleRequest(request.id, "accepted")
+                          }
+                        >
+                          {updatingId === request.id
+                            ? "Updating..."
+                            : "Accept"}
+                        </button>
+
+                        <button
+                          disabled={updatingId === request.id}
+                          onClick={() =>
+                            handleRequest(request.id, "rejected")
+                          }
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
                 </div>
-              </div>
-
-              <div className="request-skills">
-                <p>
-                  Offering: <strong>{request.offeredSkill}</strong>
-                </p>
-                <p>
-                  Looking for: <strong>{request.requestedSkill}</strong>
-                </p>
-              </div>
-
-              <p className="request-message">{request.message}</p>
-
-              {activeTab === "Incoming" && request.status === "Pending" && (
-                <div className="request-actions">
-                  <button onClick={() => handleRequest(request.id, "Accepted")}>
-                    Accept
-                  </button>
-
-                  <button onClick={() => handleRequest(request.id, "Rejected")}>
-                    Decline
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
-        ) : (
-          <p>No requests to display.</p>
-        )}
-      </div>
+              );
+            })
+          ) : (
+            <p>No {activeTab.toLowerCase()} requests to display.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
