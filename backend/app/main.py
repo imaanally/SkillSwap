@@ -9,7 +9,53 @@ from alembic import command
 from alembic.config import Config
 
 from app.config import FRONTEND_URL
+from app.database import SessionLocal
+from app.models import Skill
 from app.routes import auth, users, skills, exchanges
+
+
+SKILLS = [
+    ("Python", "Programming with Python"),
+    ("Graphic Design", "Visual design, logos and layouts"),
+    ("Excel", "Spreadsheets, formulas and charts"),
+    ("Photography", "Taking and editing photos"),
+    ("Baking", "Breads, cakes and pastries"),
+    ("Canva", "Designing with Canva"),
+    ("Illustration", "Drawing and digital illustration"),
+    ("Public Speaking", "Presenting with confidence"),
+    ("JavaScript", "Web programming with JavaScript"),
+    ("Swahili", "Speaking and writing Swahili"),
+]
+
+
+def seed_skills():
+    db = SessionLocal()
+
+    try:
+        for name, description in SKILLS:
+            existing_skill = (
+                db.query(Skill)
+                .filter_by(name=name)
+                .first()
+            )
+
+            if not existing_skill:
+                db.add(
+                    Skill(
+                        name=name,
+                        description=description,
+                    )
+                )
+
+        db.commit()
+        print("Skill catalogue seeded successfully.")
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
 
 
 @asynccontextmanager
@@ -19,6 +65,9 @@ async def lifespan(app: FastAPI):
     alembic_cfg = Config(str(alembic_ini))
 
     command.upgrade(alembic_cfg, "head")
+
+    # Seed the skill catalogue after migrations
+    seed_skills()
 
     yield
 
