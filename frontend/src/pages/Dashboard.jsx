@@ -12,7 +12,9 @@ function Dashboard() {
   const [sessions, setSessions] = useState([]);
   const [requests, setRequests] = useState([]);
   const [people, setPeople] = useState([]);
+  const [members, setMembers] = useState([]);
   const [skills, setSkills] = useState([]);
+  const [mySkills, setMySkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -37,12 +39,20 @@ function Dashboard() {
         setSessions(sessionData);
         setRequests(requestData);
         setSkills(skillData);
+        setMembers(userData);
 
-        const currentUserId = Number(user?.id);
+        const currentUserId = Number(user.id);
 
         const currentUser = userData.find(
           (item) => Number(item.id) === currentUserId
         );
+
+        if (currentUser) {
+          setMySkills(currentUser.user_skills || []);
+        } else {
+          setMySkills([]);
+          setError("We couldn't load your profile information.");
+        }
 
         const otherMembers = userData
           .filter(
@@ -53,10 +63,6 @@ function Dashboard() {
           .slice(0, 3);
 
         setPeople(otherMembers);
-
-        if (!currentUser) {
-          setError("We couldn't load your profile information.");
-        }
       } catch (err) {
         if (!cancelled) {
           setError(err.message || "Couldn't load your dashboard.");
@@ -82,10 +88,6 @@ function Dashboard() {
 
   const currentUserId = Number(user?.id);
 
-  const mySkills =
-    user?.user_skills?.length ||
-    0;
-
   const activeRequests = requests.filter(
     (request) => request.status === "pending"
   );
@@ -97,29 +99,18 @@ function Dashboard() {
         new Date(a.scheduled_at) - new Date(b.scheduled_at)
     );
 
-  function getOtherMember(session) {
-    const otherUserId =
-      Number(session.teacher_id) === currentUserId
-        ? session.learner_id
-        : session.teacher_id;
-
-    return people.concat(
-      []
-    ).find((member) => Number(member.id) === Number(otherUserId));
-  }
-
   function getMemberName(session) {
     const otherUserId =
       Number(session.teacher_id) === currentUserId
         ? session.learner_id
         : session.teacher_id;
 
-    return sessionMembers.find(
-      (member) => Number(member.id) === Number(otherUserId)
-    )?.name || "SkillSwap member";
+    return (
+      members.find(
+        (member) => Number(member.id) === Number(otherUserId)
+      )?.name || "SkillSwap member"
+    );
   }
-
-  const sessionMembers = people;
 
   function getSessionSkill(session) {
     const request = requests.find(
@@ -162,7 +153,7 @@ function Dashboard() {
   const stats = [
     {
       id: 1,
-      count: mySkills,
+      count: mySkills.length,
       label: "Skills listed",
       tint: "tint-mint",
     },
@@ -218,7 +209,9 @@ function Dashboard() {
             <div>
               <p className="stat-label">{stat.label}</p>
               <p className="stat-hint">
-                {loading ? "Loading your activity..." : "Keep your momentum!"}
+                {loading
+                  ? "Loading your activity..."
+                  : "Keep your momentum!"}
               </p>
             </div>
           </div>
